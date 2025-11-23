@@ -1,7 +1,7 @@
 {
-  "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJ0b2tlbiIsImF1ZCI6IjBjMWFhNzVhLTYwZGMtNDg5ZC1iNjAwLTVjNjRmMTkwNDYxOCIsInByZHRfY2QiOiIiLCJpc3MiOiJ1bm9ndyIsImV4cCI6MTc2MzcwNzIwMSwiaWF0IjoxNzYzNjIwODAxLCJqdGkiOiJQU3BWNHZacnp0c3BSRUxCcHhYTGlRN0NOSGh3dFhlb2FEN0UifQ.uBd0FHOaPwgEaoMJAaYxd56Ca7xEh8NBghTbya0G6sq17_r0dcDMh_E8NACIo4wQqOdTAvSCSGrl0Mzah9Nl8A",
-  "access_token_token_expired": "2025-11-21 15:40:01",
+  "access_token": 
   "token_type": "Bearer",
   "expires_in": 86400,
   "expires_at": "2025-11-21 15:40:00"
+
 }
