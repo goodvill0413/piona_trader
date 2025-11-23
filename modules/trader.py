@@ -5,11 +5,19 @@
 import json
 import time
 from datetime import datetime
-from .kis_wrapper import KISWrapper
 
 class Trader:
-    def __init__(self):
-        self.kis = KISWrapper()
+    def __init__(self, kis=None):
+        """
+        Args:
+            kis: KISWrapper 인스턴스. None이면 새로 생성
+        """
+        if kis is None:
+            from .kis_wrapper import KISWrapper
+            self.kis = KISWrapper()
+        else:
+            self.kis = kis
+
         self.order_log_file = "data/orders.json"
         self.max_holdings = 7  # 최대 보유 종목 수 (5 → 7)
         self.position_size = 1  # 기본 매수 수량
@@ -38,68 +46,31 @@ class Trader:
         except Exception as e:
             print(f"주문 로그 저장 오류: {e}")
     
-    def get_current_holdings(self):
-        """현재 보유 종목 조회 (안전한 버전)"""
-        result = self.kis.get_holdings()
-        
-        # kis.get_holdings()는 dict를 반환: {"cash": ..., "total": ..., "holdings": [...]}
-        if not result or not isinstance(result, dict):
-            print("⚠️ 계좌 조회 실패 → 빈 딕셔너리 반환")
-            return {}
-        
-        holdings_list = result.get('holdings', [])
-        
-        # holdings가 리스트가 아니거나 비어있으면 빈 딕셔너리 반환
-        if not isinstance(holdings_list, list):
-            print("⚠️ 비정상적인 holdings 타입 → 빈 딕셔너리 반환")
-            return {}
-        
-        # 정상 처리: 리스트를 딕셔너리로 변환
-        return {holding['symbol']: holding for holding in holdings_list}
     
-    def can_buy_more(self):
-        """추가 매수 가능 여부 확인"""
-        current_holdings = self.get_current_holdings()
-        return len(current_holdings) < self.max_holdings
-    
-    def can_buy_more_of_stock(self, symbol):
-        """특정 종목의 추가 매수 가능 여부 확인"""
-        current_holdings = self.get_current_holdings()
-        
-        if symbol not in current_holdings:
-            # 새로운 종목인 경우, 전체 종목 수 제한만 확인
-            return len(current_holdings) < self.max_holdings
-        else:
-            # 기존 종목인 경우, 종목당 최대 보유 수량 확인
-            current_quantity = current_holdings[symbol]['quantity']
-            return current_quantity < self.max_position_per_stock
-    
-    def execute_buy_orders(self, candidates):
-        """매수 주문 실행 (분할매수 지원)"""
+    def execute_buy_orders(self, candidates, portfolio_manager=None):
+        """
+        매수 주문 실행 (분할매수 지원)
+
+        Args:
+            candidates: 매수 후보 종목 리스트
+            portfolio_manager: PortfolioManager 인스턴스 (포지션 추적용)
+        """
         print(f"🛒 매수 주문 실행 시작: {len(candidates)}개 후보")
-        
-        current_holdings = self.get_current_holdings()
+
         successful_orders = []
-        
+
         for candidate in candidates:
             symbol = candidate['symbol']
-            
-            # 해당 종목의 추가 매수 가능 여부 체크
-            if not self.can_buy_more_of_stock(symbol):
-                if symbol in current_holdings:
-                    current_qty = current_holdings[symbol]['quantity']
-                    print(f"⏭️ {symbol}: 최대 보유량 달성 ({current_qty}/{self.max_position_per_stock}주)")
-                else:
-                    print(f"🚫 최대 보유 종목 수 초과 ({len(current_holdings)}/{self.max_holdings}개)")
-                continue
-            
-            # 현재 보유량 확인 및 출력
-            if symbol in current_holdings:
-                current_qty = current_holdings[symbol]['quantity']
-                print(f"🔄 {symbol}: 추가 매수 시도 (현재 {current_qty}주 → {current_qty + 1}주)")
-            else:
-                print(f"🆕 {symbol}: 신규 매수 시도 (0주 → 1주)")
-            
+
+            # 매수 가능 여부는 이미 main.py에서 portfolio.can_buy()로 체크됨
+            # 여기서는 주문 실행만 담당
+
+            # 현재가 조회
+            price_info = self.kis.get_price(symbol)
+            current_price = float(price_info.get("stck_prpr", 0)) if price_info else 0
+
+            print(f"📊 {symbol}: 매수 시도 (현재가: {current_price:,}원)")
+
             # 매수 주문 실행
             try:
                 order_result = self.kis.place_market_buy(symbol, self.position_size)
@@ -115,9 +86,9 @@ class Trader:
                         'type': 'BUY',
                         'symbol': symbol,
                         'quantity': self.position_size,
+                        'price': current_price,
                         'order_result': order_result,
-                        'candidate_info': candidate,
-                        'is_additional': symbol in current_holdings
+                        'candidate_info': candidate
                     }
                     self._log_order(order_data)
                     successful_orders.append(order_data)

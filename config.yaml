@@ -1,0 +1,50 @@
+# 피오나트레이더 설정 파일
+# 모든 트레이딩 파라미터를 중앙에서 관리
+
+# 거래 전략 설정
+strategy:
+  min_score_threshold: 60  # 최소 점수 기준
+  max_stocks: 3  # 최대 매수 종목 수
+  max_workers: 10  # 병렬 스레드 수
+  use_parallel: true  # 병렬 처리 사용 여부
+
+# 포지션 관리
+position:
+  max_holdings: 7  # 최대 보유 종목 수
+  max_position_per_stock: 3  # 종목당 최대 보유 수량
+  max_buys_per_stock: 3  # 종목당 최대 분할매수 횟수
+  position_size: 1  # 기본 매수 수량 (주)
+
+# 리스크 관리
+risk:
+  stop_loss: -3.0  # 손절 비율 (%)
+  take_profit: 7.0  # 익절 비율 (%)
+  max_hold_days: 5  # 최대 보유 기간 (일)
+  max_portfolio_risk: 0.02  # 최대 포트폴리오 리스크 (2%)
+  max_position_size_ratio: 0.2  # 종목당 최대 비중 (20%)
+
+# 계좌 리스크 관리
+account:
+  max_daily_loss: -5.0  # 일일 최대 손실률 (%)
+  max_drawdown: -10.0  # 최대 낙폭 (%)
+  cash_reserve_ratio: 0.1  # 현금 보유 비율 (10%)
+
+# API 설정
+api:
+  request_timeout: 12  # API 요청 타임아웃 (초)
+  retry_count: 3  # 재시도 횟수
+  rate_limit_delay: 0.05  # API 호출 간 지연 (초)
+
+# 로깅 설정
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  file_rotation_size: 10485760  # 10MB
+  backup_count: 5
+
+# 백테스팅 설정
+backtest:
+  start_date: "2024-01-01"
+  end_date: "2025-11-23"
+  initial_capital: 10000000  # 초기 자본 (원)
+  commission: 0.00015  # 거래 수수료 (0.015%)
+  slippage: 0.001  # 슬리피지 (0.1%)
