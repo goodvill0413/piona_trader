@@ -7,23 +7,54 @@ import requests
 import pandas as pd
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
+from .logger import api_logger
 
 load_dotenv()
 
 class KISWrapper:
     def __init__(self):
+        # 환경 변수 검증
         self.app_key = os.getenv("KIS_APP_KEY")
         self.app_secret = os.getenv("KIS_APP_SECRET")
         self.mode = os.getenv("KIS_MODE", "PAPER").upper()
         self.account_no = os.getenv("KIS_ACCOUNT_NO")
+
+        # 필수 환경 변수 검증
+        missing_vars = []
+        if not self.app_key:
+            missing_vars.append("KIS_APP_KEY")
+        if not self.app_secret:
+            missing_vars.append("KIS_APP_SECRET")
+        if not self.account_no:
+            missing_vars.append("KIS_ACCOUNT_NO")
+
+        if missing_vars:
+            error_msg = f"필수 환경 변수가 누락되었습니다: {', '.join(missing_vars)}"
+            api_logger.error(error_msg)
+            raise ValueError(
+                f"{error_msg}\n"
+                f".env 파일을 확인하거나 환경 변수를 설정해주세요."
+            )
+
+        # 계좌번호 형식 검증 (XXXX-XX 또는 XXXXXXXX)
+        if "-" not in self.account_no and len(self.account_no) != 8:
+            error_msg = f"계좌번호 형식이 올바르지 않습니다: {self.account_no}"
+            api_logger.error(error_msg)
+            raise ValueError(
+                f"{error_msg}\n"
+                f"올바른 형식: '12345678-01' 또는 '1234567801'"
+            )
 
         self.base_url = (
             "https://openapivts.koreainvestment.com:29443" if self.mode == "PAPER"
             else "https://openapi.koreainvestment.com:9443"
         )
 
+        api_logger.info(f"KISWrapper 초기화 완료 - 모드: {self.mode}, URL: {self.base_url}")
+
         self.access_token = self._load_token()
         if not self.access_token:
+            api_logger.warning("access_token 없음 → 주문 불가 (데이터 조회는 가능)")
             print("경고: access_token 없음 → 주문 불가 (데이터 조회는 가능)")
 
     def _load_token(self):
@@ -32,11 +63,41 @@ class KISWrapper:
                 data = json.load(f)
                 token = data.get("access_token")
                 expires = data.get("expires_at", "")
-                if expires and datetime.now().strftime("%Y-%m-%d %H:%M:%S") > expires:
-                    print("토큰 만료됨")
-                    return None
+
+                # 문자열 기반 날짜 비교를 datetime 객체 비교로 수정
+                if expires:
+                    try:
+                        # 다양한 날짜 형식 지원
+                        expires_dt = None
+                        for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"]:
+                            try:
+                                expires_dt = datetime.strptime(expires, fmt)
+                                break
+                            except ValueError:
+                                continue
+
+                        if expires_dt and datetime.now() > expires_dt:
+                            api_logger.info("토큰 만료됨")
+                            print("토큰 만료됨")
+                            return None
+                    except Exception as e:
+                        api_logger.error(f"토큰 만료 시간 파싱 오류: {e}")
+                        print(f"토큰 만료 시간 파싱 오류: {e}")
+                        return None
+
+                api_logger.info("토큰 로드 성공")
                 return token
-        except:
+        except FileNotFoundError:
+            api_logger.warning("access_token.json 파일이 없습니다.")
+            print("access_token.json 파일이 없습니다.")
+            return None
+        except json.JSONDecodeError as e:
+            api_logger.error(f"access_token.json 파일 형식 오류: {e}")
+            print("access_token.json 파일 형식이 올바르지 않습니다.")
+            return None
+        except Exception as e:
+            api_logger.error(f"토큰 로드 오류: {e}", exc_info=True)
+            print(f"토큰 로드 오류: {e}")
             return None
 
     def _request(self, method, endpoint, headers=None, params=None, json=None, retry=3):
@@ -56,19 +117,31 @@ class KISWrapper:
             try:
                 r = requests.request(method, url, headers=hd, params=params, json=json, timeout=12)
                 if r.status_code == 401:
+                    api_logger.error("401 토큰 오류 감지 → 주문 불가 상태")
                     print("401 토큰 오류 감지 → 주문 불가 상태")
                     self.access_token = None
                     return None
                 if r.status_code == 429:
+                    api_logger.warning(f"API 요청 제한 (429) - 재시도 {i+1}/{retry}")
                     time.sleep(1)
                     continue
                 if r.status_code == 200:
+                    api_logger.debug(f"API 요청 성공: {method} {endpoint}")
                     return r.json()
+                api_logger.warning(f"API 응답 코드 {r.status_code} - 재시도 {i+1}/{retry}")
+                time.sleep(0.6)
+            except requests.exceptions.Timeout:
+                api_logger.error(f"API 요청 타임아웃 - 재시도 {i+1}/{retry}: {endpoint}")
+                if i == retry - 1:
+                    print(f"요청 최종 실패 (타임아웃) {endpoint}")
                 time.sleep(0.6)
             except Exception as e:
+                api_logger.error(f"API 요청 오류 - 재시도 {i+1}/{retry}: {endpoint} - {e}", exc_info=(i == retry - 1))
                 if i == retry - 1:
                     print(f"요청 최종 실패 {endpoint}: {e}")
                 time.sleep(0.6)
+
+        api_logger.error(f"API 요청 최종 실패: {method} {endpoint}")
         return None
 
     # ────────────────────── 실제 일봉 OHLCV (완전 복구) ──────────────────────
